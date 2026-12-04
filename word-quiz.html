@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>영단어 퀴즈</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;min-height:100dvh;display:grid;place-items:center;background:#f4f1ea;color:#1f2430;font-family:system-ui,-apple-system,"Apple SD Gothic Neo","Malgun Gothic",sans-serif;padding:16px}
+.card{width:min(100%,520px);background:#fff;border-radius:20px;box-shadow:0 18px 50px #2a24180f,0 2px 6px #2a24180d;padding:28px}
+header{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:18px}
+h1{font-size:20px;margin:0;letter-spacing:-.3px}
+small{color:#8a8578;font-size:13px}
+.bar{height:6px;background:#eee9df;border-radius:99px;overflow:hidden;margin-bottom:26px}
+.bar i{display:block;height:100%;width:0;background:#e2703a;transition:width .3s}
+.label{color:#8a8578;font-size:13px;margin:0 0 6px}
+.word{font-size:clamp(32px,9vw,44px);font-weight:800;margin:0 0 24px;letter-spacing:-.5px;word-break:keep-all}
+.options{display:grid;gap:10px}
+.opt{text-align:left;font:inherit;font-size:16px;padding:14px 16px;border:2px solid #ebe6db;background:#fcfbf8;border-radius:12px;cursor:pointer;transition:border-color .15s,background .15s}
+.opt:hover:not(:disabled){border-color:#e2703a}
+.opt b{display:inline-block;width:22px;color:#b3ad9f;font-weight:600}
+.opt.right{border-color:#2f9e6b;background:#eaf7f0}
+.opt.wrong{border-color:#d9483b;background:#fcecea}
+.opt:disabled{cursor:default}
+.feedback{min-height:24px;margin:16px 0 0;font-weight:600}
+.feedback.ok{color:#2f9e6b}.feedback.no{color:#d9483b}
+.btn{font:inherit;font-weight:700;border:0;border-radius:12px;padding:13px 20px;background:#1f2430;color:#fff;cursor:pointer;width:100%;margin-top:14px}
+.btn.ghost{background:#eee9df;color:#1f2430}
+.btn:focus-visible,.opt:focus-visible,.mode button:focus-visible{outline:3px solid #e2703a;outline-offset:2px}
+.mode{display:flex;gap:8px;margin:18px 0 6px}
+.mode button{flex:1;font:inherit;font-size:14px;padding:11px;border-radius:10px;border:2px solid #ebe6db;background:#fff;cursor:pointer}
+.mode button[aria-pressed=true]{border-color:#1f2430;background:#1f2430;color:#fff}
+.score{font-size:56px;font-weight:800;margin:6px 0 4px}
+.review{list-style:none;padding:0;margin:18px 0 0;display:grid;gap:8px}
+.review li{display:flex;justify-content:space-between;gap:12px;padding:10px 14px;background:#fcecea;border-radius:10px;font-size:15px}
+.review li span:last-child{color:#6d6658}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<main class="card">
+
+<section id="start">
+  <header><h1>영단어 퀴즈</h1><small>10문제</small></header>
+  <p class="label">문제 유형을 고르세요</p>
+  <div class="mode">
+    <button type="button" data-mode="en" aria-pressed="true">영어 → 뜻</button>
+    <button type="button" data-mode="ko" aria-pressed="false">뜻 → 영어</button>
+  </div>
+  <p class="label" style="margin-top:14px">최고 점수: <b id="best">-</b></p>
+  <button class="btn" id="startBtn" type="button">시작하기</button>
+</section>
+
+<section id="quiz" hidden>
+  <header><h1>영단어 퀴즈</h1><small id="count">1 / 10</small></header>
+  <div class="bar"><i id="progress"></i></div>
+  <p class="label" id="prompt">이 단어의 뜻은?</p>
+  <p class="word" id="word"></p>
+  <div class="options" id="options"></div>
+  <p class="feedback" id="feedback" role="status" aria-live="polite"></p>
+  <button class="btn" id="nextBtn" type="button" hidden>다음 문제</button>
+</section>
+
+<section id="result" hidden>
+  <header><h1>결과</h1><small id="modeName"></small></header>
+  <p class="score" id="score"></p>
+  <p class="label" id="comment"></p>
+  <ul class="review" id="review"></ul>
+  <button class="btn" id="retryBtn" type="button">다시 풀기</button>
+  <button class="btn ghost" id="homeBtn" type="button">처음으로</button>
+</section>
+
+</main>
+<script>
+const WORDS=[
+['apple','사과'],['borrow','빌리다'],['careful','조심스러운'],['decide','결정하다'],['early','일찍'],
+['famous','유명한'],['garden','정원'],['honest','정직한'],['imagine','상상하다'],['journey','여행'],
+['knowledge','지식'],['library','도서관'],['market','시장'],['neighbor','이웃'],['ocean','바다'],
+['prepare','준비하다'],['quiet','조용한'],['remember','기억하다'],['similar','비슷한'],['tired','피곤한'],
+['understand','이해하다'],['village','마을'],['weather','날씨'],['yesterday','어제'],['brave','용감한'],
+['choose','고르다'],['danger','위험'],['enough','충분한'],['forget','잊다'],['grow','자라다'],
+['habit','습관'],['island','섬'],['join','참여하다'],['kind','친절한'],['lend','빌려주다'],
+['mistake','실수'],['nervous','긴장한'],['opinion','의견'],['promise','약속'],['receive','받다']
+];
+const N=10,$=id=>document.getElementById(id);
+let mode='en',qs=[],i=0,correct=0,wrong=[],locked=false;
+
+const shuffle=a=>{a=[...a];for(let k=a.length-1;k>0;k--){const j=Math.floor(Math.random()*(k+1));[a[k],a[j]]=[a[j],a[k]]}return a};
+const show=id=>['start','quiz','result'].forEach(s=>$(s).hidden=s!==id);
+const bestKey=()=>'wordQuizBest_'+mode;
+function loadBest(){let b=null;try{b=localStorage.getItem(bestKey())}catch(e){}$('best').textContent=b===null?'-':b+' / '+N}
+
+document.querySelectorAll('[data-mode]').forEach(b=>b.onclick=()=>{
+  mode=b.dataset.mode;
+  document.querySelectorAll('[data-mode]').forEach(x=>x.setAttribute('aria-pressed',x===b));
+  loadBest();
+});
+
+function start(){
+  qs=shuffle(WORDS).slice(0,N).map(([en,ko])=>{
+    const others=shuffle(WORDS.filter(w=>w[0]!==en)).slice(0,3);
+    return {en,ko,options:shuffle([[en,ko],...others])};
+  });
+  i=0;correct=0;wrong=[];show('quiz');render();
+}
+
+function render(){
+  const q=qs[i];locked=false;
+  $('count').textContent=(i+1)+' / '+N;
+  $('progress').style.width=(i/N*100)+'%';
+  $('prompt').textContent=mode==='en'?'이 단어의 뜻은?':'이 뜻에 맞는 영어 단어는?';
+  $('word').textContent=mode==='en'?q.en:q.ko;
+  $('feedback').textContent='';$('feedback').className='feedback';
+  $('nextBtn').hidden=true;
+  const box=$('options');box.innerHTML='';
+  q.options.forEach((o,k)=>{
+    const b=document.createElement('button');
+    b.type='button';b.className='opt';b.dataset.en=o[0];
+    b.innerHTML='<b>'+(k+1)+'</b>';
+    b.append(mode==='en'?o[1]:o[0]);
+    b.onclick=()=>answer(b);
+    box.append(b);
+  });
+}
+
+function answer(btn){
+  if(locked)return;locked=true;
+  const q=qs[i],ok=btn.dataset.en===q.en;
+  document.querySelectorAll('.opt').forEach(b=>{b.disabled=true;if(b.dataset.en===q.en)b.classList.add('right')});
+  if(ok){correct++;$('feedback').textContent='정답이에요!';$('feedback').classList.add('ok')}
+  else{btn.classList.add('wrong');wrong.push(q);$('feedback').textContent='아쉬워요. 정답은 "'+(mode==='en'?q.ko:q.en)+'"';$('feedback').classList.add('no')}
+  $('progress').style.width=((i+1)/N*100)+'%';
+  $('nextBtn').textContent=i===N-1?'결과 보기':'다음 문제';
+  $('nextBtn').hidden=false;$('nextBtn').focus();
+}
+
+function next(){i++;if(i<N)render();else finish()}
+
+function finish(){
+  show('result');
+  $('modeName').textContent=mode==='en'?'영어 → 뜻':'뜻 → 영어';
+  $('score').textContent=correct+' / '+N;
+  $('comment').textContent=correct===N?'완벽해요! 모두 맞혔어요 🎉':correct>=7?'잘했어요! 틀린 단어만 한 번 더 볼까요?':'틀린 단어를 복습하고 다시 도전해 보세요.';
+  const r=$('review');r.innerHTML='';
+  wrong.forEach(q=>{const li=document.createElement('li');const a=document.createElement('span'),b=document.createElement('span');a.textContent=q.en;b.textContent=q.ko;li.append(a,b);r.append(li)});
+  try{const prev=Number(localStorage.getItem(bestKey())||-1);if(correct>prev)localStorage.setItem(bestKey(),correct)}catch(e){}
+}
+
+$('startBtn').onclick=start;$('retryBtn').onclick=start;$('nextBtn').onclick=next;
+$('homeBtn').onclick=()=>{loadBest();show('start')};
+document.addEventListener('keydown',e=>{
+  if($('quiz').hidden)return;
+  const n=Number(e.key);
+  if(n>=1&&n<=4&&!locked){const b=document.querySelectorAll('.opt')[n-1];if(b)answer(b)}
+  else if(e.key==='Enter'&&locked&&document.activeElement!==$('nextBtn'))next();
+});
+loadBest();
+</script>
+</body>
+</html>
